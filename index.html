@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dynamic Risk-Sharing Engine</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --border: #30363d;
+      --accent: #00c896;
+      --accent2: #0ea5e9;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --user-bubble: #1f6feb;
+      --ai-bubble: #21262d;
+      --risk-high: #f85149;
+      --risk-mod: #d29922;
+      --risk-low: #3fb950;
+      --radius: 14px;
+    }
+
+    html, body { height: 100%; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+    .shell { display: flex; flex-direction: column; height: 100dvh; max-width: 800px; margin: 0 auto; }
+
+    /* HEADER */
+    header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface); flex-shrink: 0;
+    }
+    .logo-mark {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    }
+    .logo-mark .material-icons { font-size: 20px; color: #fff; }
+    .header-text h1 { font-size: 15px; font-weight: 600; letter-spacing: .3px; }
+    .header-text p  { font-size: 12px; color: var(--muted); }
+    .back-btn {
+      display: none; align-items: center; gap: 5px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px;
+      font-size: 13px; font-weight: 500; color: var(--muted);
+      cursor: pointer; transition: color .2s, border-color .2s, background .2s;
+      white-space: nowrap;
+    }
+    .back-btn:hover { color: var(--text); border-color: var(--accent); background: rgba(0,200,150,.08); }
+    .back-btn .material-icons { font-size: 16px; }
+    .back-btn.visible { display: flex; }
+    .status-dot { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); }
+    .status-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* MESSAGES */
+    .messages {
+      flex: 1; overflow-y: auto; padding: 24px 16px;
+      display: flex; flex-direction: column; gap: 20px; scroll-behavior: smooth;
+    }
+    .messages::-webkit-scrollbar { width: 5px; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* BUBBLES */
+    .msg { display: flex; gap: 10px; max-width: 100%; animation: fadeUp .35s ease; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+    .msg.user { flex-direction: row-reverse; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+    .msg.ai   .avatar { background: linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+    .msg.user .avatar { background: var(--user-bubble); color:#fff; }
+    .msg.user .avatar .material-icons { font-size: 17px; }
+    .bubble { max-width: 85%; border-radius: var(--radius); padding: 12px 16px; font-size: 14px; line-height: 1.6; }
+    .msg.user .bubble { background: var(--user-bubble); color:#fff; border-bottom-right-radius: 4px; }
+    .msg.ai .bubble { background: var(--ai-bubble); color: var(--text); border-bottom-left-radius: 4px; border: 1px solid var(--border); padding: 0; overflow: hidden; }
+
+    /* TYPING */
+    .typing { display: flex; gap: 5px; padding: 14px 18px; align-items: center; }
+    .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: bounce 1.2s infinite; }
+    .typing span:nth-child(2){animation-delay:.2s} .typing span:nth-child(3){animation-delay:.4s}
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+    /* AI CARDS */
+    .ai-body { display: flex; flex-direction: column; }
+    .section-label { display: flex; align-items: center; gap: 6px; padding: 10px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+    .section-label .material-icons { font-size: 15px; }
+    .intro-text { padding: 12px 16px; font-size: 14px; line-height: 1.6; border-bottom: 1px solid var(--border); }
+
+    /* Risk score */
+    .risk-card { padding: 16px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); }
+    .score-ring { position: relative; width: 80px; height: 80px; flex-shrink: 0; }
+    .score-ring svg { transform: rotate(-90deg); }
+    .score-ring circle { fill: none; stroke-width: 6; }
+    .score-ring .track { stroke: var(--border); }
+    .score-ring .fill { stroke-linecap: round; transition: stroke-dashoffset 1.5s cubic-bezier(.4,0,.2,1); }
+    .score-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; line-height: 1; }
+    .score-num small { font-size: 10px; color: var(--muted); font-weight: 400; }
+    .risk-meta { flex: 1; }
+    .risk-meta .analysis-id { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .risk-reason { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 8px; line-height: 1.5; padding: 8px 10px; border-radius: 0 6px 6px 0; }
+    .risk-reason.high-reason { background: rgba(248,81,73,.07); border-left: 3px solid var(--risk-high); }
+    .risk-reason.mod-reason  { background: rgba(210,153,34,.07); border-left: 3px solid var(--risk-mod); }
+    .risk-badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .badge { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+    .badge.high { background: rgba(248,81,73,.15); color: var(--risk-high); border: 1px solid rgba(248,81,73,.3); }
+    .badge.mod  { background: rgba(210,153,34,.15); color: var(--risk-mod);  border: 1px solid rgba(210,153,34,.3); }
+    .badge.low  { background: rgba(63,185,80,.15);  color: var(--risk-low);  border: 1px solid rgba(63,185,80,.3); }
+    .badge .material-icons { font-size: 13px; }
+
+    /* Recommendation */
+    .rec-text { padding: 12px 16px; font-size: 14px; line-height: 1.7; border-bottom: 1px solid var(--border); }
+    .rec-text strong { color: var(--accent); }
+
+    /* Chart */
+    .chart-wrap { padding: 16px; border-bottom: 1px solid var(--border); }
+    .chart-title  { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 10px; text-align: center; }
+    .chart-legend { display: flex; justify-content: center; gap: 18px; margin-bottom: 10px; }
+    .legend-item  { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .legend-dot   { width: 10px; height: 10px; border-radius: 2px; }
+    canvas { max-height: 180px; }
+
+    /* Milestones */
+    .milestones { display: flex; justify-content: space-around; padding: 10px 16px 14px; gap: 6px; border-bottom: 1px solid var(--border); }
+    .milestone { flex: 1; text-align: center; padding: 10px 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-size: 11px; }
+    .milestone .mo    { font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .milestone .ratio { font-size: 14px; font-weight: 700; color: var(--accent); }
+    .milestone .label { color: var(--muted); margin-top: 2px; font-size: 10px; }
+
+    /* Framework */
+    .framework { padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; background: rgba(0,200,150,.05); }
+    .framework .material-icons { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
+    .framework-body h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--accent); }
+    .framework-body p  { font-size: 12px; line-height: 1.6; color: var(--muted); }
+
+    /* INPUT BAR */
+    .input-area { padding: 12px 16px 20px; border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+    .input-row { display: flex; gap: 10px; align-items: flex-end; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; transition: border-color .2s; }
+    .input-row:focus-within { border-color: var(--accent); }
+    textarea { flex: 1; background: none; border: none; outline: none; color: var(--text); font-family: inherit; font-size: 14px; resize: none; max-height: 120px; min-height: 22px; line-height: 1.5; }
+    textarea::placeholder { color: var(--muted); }
+    .send-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: opacity .2s, transform .1s; }
+    .send-btn:hover  { opacity: .9; }
+    .send-btn:active { transform: scale(.93); }
+    .send-btn .material-icons { color: #0d1117; font-size: 18px; }
+
+    /* WELCOME */
+    .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; height: 100%; text-align: center; padding: 20px; overflow-y: auto; justify-content: center; }
+    .welcome-icon { width: 56px; height: 56px; background: linear-gradient(135deg,var(--accent),var(--accent2)); border-radius: 16px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+    .welcome-icon .material-icons { font-size: 28px; color: #fff; }
+    .welcome h2 { font-size: 20px; font-weight: 600; }
+    .welcome p  { font-size: 14px; color: var(--muted); max-width: 380px; line-height: 1.6; }
+
+    .chips-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 520px; margin-top: 8px; }
+    .chips-grid .chip-solo { grid-column: 1 / -1; }
+
+    .welcome-chip {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; font-size: 13px; cursor: pointer; color: var(--text);
+      text-align: left; line-height: 1.5; transition: border-color .2s, background .2s; width: 100%;
+    }
+    .welcome-chip:hover { border-color: var(--accent); background: rgba(0,200,150,.07); }
+    .chip-label { display: flex; align-items: center; gap: 5px; color: var(--accent); font-size: 11px; font-weight: 600; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+    .chip-label .material-icons { font-size: 13px; }
+    .chip-name  { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
+    .chip-preview { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+    /* RESPONSIVE */
+    @media (max-width: 520px) {
+      .bubble { max-width: 92%; }
+      .risk-card { flex-direction: column; align-items: flex-start; }
+      .milestones { flex-direction: column; gap: 6px; }
+      .chips-grid { grid-template-columns: 1fr; max-width: 100%; }
+      .chips-grid .chip-solo { grid-column: 1; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- HEADER -->
+  <header>
+    <button class="back-btn" id="backBtn" onclick="goBack()">
+      <span class="material-icons">arrow_back</span> Examples
+    </button>
+    <div class="logo-mark"><span class="material-icons">account_balance</span></div>
+    <div class="header-text">
+      <h1>Dynamic Risk-Sharing Engine</h1>
+      <p>Islamic Finance · Mudarabah &amp; Musharakah Analysis</p>
+    </div>
+    <div class="status-dot">Online</div>
+  </header>
+
+  <!-- MESSAGES -->
+  <div class="messages" id="messages">
+    <div class="welcome" id="welcome">
+      <div class="welcome-icon"><span class="material-icons">insights</span></div>
+      <h2>Islamic Finance Risk Analyzer</h2>
+      <p>Submit your business financing request and receive a Shariah-compliant risk assessment with a recommended contract structure.</p>
+
+      <div class="chips-grid">
+
+        <div class="welcome-chip" onclick="prefill('greenlogistics')">
+          <div class="chip-label"><span class="material-icons">local_shipping</span> Example A</div>
+          <div class="chip-name">Green Logistics PK</div>
+          <div class="chip-preview">PKR 15M · Fleet expansion · Cold-chain startup in Karachi</div>
+        </div>
+
+        <div class="welcome-chip" onclick="prefill('mediquick')">
+          <div class="chip-label"><span class="material-icons">local_pharmacy</span> Example B</div>
+          <div class="chip-name">MediQuick Pharmacy</div>
+          <div class="chip-preview">PKR 7M · App upgrades · Digital pharmacy in Rawalpindi</div>
+        </div>
+
+        <div class="welcome-chip" onclick="prefill('freshcatch')">
+          <div class="chip-label"><span class="material-icons">set_meal</span> Example C</div>
+          <div class="chip-name">FreshCatch Fisheries</div>
+          <div class="chip-preview">PKR 22M · Cold storage &amp; export systems · Seafood export in Gwadar</div>
+        </div>
+
+        <div class="welcome-chip" onclick="prefill('solarnest')">
+          <div class="chip-label"><span class="material-icons">solar_power</span> Example D</div>
+          <div class="chip-name">SolarNest Solutions</div>
+          <div class="chip-preview">PKR 25M · Solar stock &amp; commercial projects · Renewable energy sector</div>
+        </div>
+
+        <div class="welcome-chip chip-solo" onclick="prefill('mealdash')">
+          <div class="chip-label"><span class="material-icons">restaurant</span> Example E</div>
+          <div class="chip-name">MealDash</div>
+          <div class="chip-preview">PKR 22M · Cloud kitchen &amp; app · Food delivery platform in Faisalabad</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="input-area">
+    <div class="input-row">
+      <textarea id="input" rows="1"
+        placeholder="Describe your business and financing needs…"
+        oninput="autoResize(this)"
+        onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" onclick="sendMessage()">
+        <span class="material-icons">send</span>
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ─── EXAMPLES DATA ─────────────────────────────────── */
+const EXAMPLES = {
+
+  greenlogistics: {
+    prompt: `Customer requires financing for 'GreenLogistics PK,' a tech-enabled cold-chain logistics startup in Karachi. We need PKR 15 Million for fleet expansion. Our projected growth is 12% quarterly, but the fuel market is currently volatile.`,
+    response: {
+      intro: "I've analyzed your business nature and market conditions for the Karachi logistics sector. Based on current EV adoption rates and regional infrastructure data, I've generated a risk profile for 'GreenLogistics PK'.",
+      riskScore: 7.4, ringColor: '#f85149', analysisId: 'RL-992',
+      riskReason: "High initial capital expenditure (CAPEX) and sensitivity to fuel price fluctuations (via electricity grid stability index).",
+      riskReasonClass: 'high-reason',
+      badges: [
+        { cls: 'mod',  icon: 'shield',      label: 'Asset Risk: Moderate' },
+        { cls: 'high', icon: 'trending_up', label: 'Market Volatility: High' },
+      ],
+      recommendation: `Since this is a high-growth startup with significant upfront asset costs but strong projected cash flow, a <strong>Mudarabah</strong> (Profit-Sharing) contract is most suitable to align incentives between you and the investors.`,
+      chartTitle: 'Profit-Sharing Journey (18 Months)',
+      totalMonths: 18,
+      milestones: [
+        { month: 'Month 1',  bank: 70, ent: 30 },
+        { month: 'Month 9',  bank: 57, ent: 43 },
+        { month: 'Month 18', bank: 45, ent: 55 },
+      ],
+      contractTitle: 'Recommended: Mudarabah Contract',
+      framework: "This structure ensures that the financier provides the capital while the entrepreneur provides management expertise. Profit is shared according to the pre-agreed 18-month shifting ratio, incentivising performance as the entrepreneur's share grows over time.",
+    }
+  },
+
+  mediquick: {
+    prompt: `Customer requires financing for "MediQuick Pharmacy," a digital pharmacy and medicine delivery platform in Rawalpindi. We need PKR 7 Million for app upgrades and delivery infrastructure. Online healthcare services are expanding rapidly, though medicine supply chains face occasional disruptions.`,
+    response: {
+      intro: "I've assessed the digital health landscape in Rawalpindi and cross-referenced DRAP pharmaceutical compliance indicators, last-mile delivery benchmarks, and Pakistan's e-pharmacy growth trajectory. Here is the risk profile for 'MediQuick Pharmacy'.",
+      riskScore: 5.8, ringColor: '#d29922', analysisId: 'MQ-441',
+      riskReason: "Moderate regulatory exposure under the DRAP pharmaceutical licensing framework, compounded by intermittent medicine supply-chain disruptions that may affect delivery SLAs and inventory continuity.",
+      riskReasonClass: 'mod-reason',
+      badges: [
+        { cls: 'low', icon: 'shield',     label: 'Asset Risk: Low' },
+        { cls: 'mod', icon: 'show_chart', label: 'Market Volatility: Moderate' },
+      ],
+      recommendation: `Since MediQuick Pharmacy is an <strong>established platform</strong> seeking expansion capital — with identifiable assets (app infrastructure, delivery fleet) and an existing revenue stream — a <strong>Diminishing Musharakah</strong> (Declining Partnership) contract is the most appropriate structure. Both the bank and the entrepreneur co-own the financed assets; the entrepreneur gradually buys out the bank's share over 12 months until sole ownership is achieved.`,
+      chartTitle: 'Ownership Transfer Journey (12 Months)',
+      totalMonths: 12,
+      milestones: [
+        { month: 'Month 1',  bank: 65, ent: 35 },
+        { month: 'Month 6',  bank: 45, ent: 55 },
+        { month: 'Month 12', bank: 20, ent: 80 },
+      ],
+      contractTitle: 'Recommended: Diminishing Musharakah Contract',
+      framework: "Under this structure, the bank and MediQuick co-own the app upgrade and delivery infrastructure from day one. The entrepreneur pays a monthly rental on the bank's outstanding ownership share and simultaneously purchases ownership units — progressively reducing the bank's stake from 65% to 0% by Month 12. This model is asset-backed, AAOIFI-compliant, and protects both parties in the event of supply-chain disruptions.",
+    }
+  },
+
+  freshcatch: {
+    prompt: `Customer requires financing for "FreshCatch Fisheries," a seafood export company in Gwadar. We need PKR 22 Million for cold storage facilities and export packaging systems. International seafood demand is improving, but export regulations and fuel prices remain uncertain.`,
+    response: {
+      intro: "I've evaluated FreshCatch Fisheries against Gwadar port infrastructure indices, Pakistan's Sanitary & Phytosanitary (SPS) export compliance framework, and international cold-chain logistics benchmarks. Here is the risk profile generated for 'FreshCatch Fisheries'.",
+      riskScore: 7.1, ringColor: '#f85149', analysisId: 'FC-773',
+      riskReason: "Significant infrastructure CAPEX for cold storage in a developing port zone, combined with export regulatory compliance risk under SPS standards and high fuel dependency across perishable cold-chain operations.",
+      riskReasonClass: 'high-reason',
+      badges: [
+        { cls: 'mod',  icon: 'warehouse',   label: 'Asset Risk: Moderate' },
+        { cls: 'high', icon: 'policy',      label: 'Regulatory Risk: High' },
+      ],
+      recommendation: `Given the scale of physical infrastructure investment (PKR 22M), perishable-goods exposure, and significant regulatory uncertainty, a <strong>Musharakah</strong> (Joint Partnership) contract is the most appropriate structure. Both the bank and FreshCatch Fisheries co-invest in and co-own the cold storage and packaging assets, sharing profits and losses proportionally — ensuring the bank maintains an active stake while export operations reach stable maturity.`,
+      chartTitle: 'Partnership Share Journey (24 Months)',
+      totalMonths: 24,
+      milestones: [
+        { month: 'Month 1',  bank: 65, ent: 35 },
+        { month: 'Month 12', bank: 50, ent: 50 },
+        { month: 'Month 24', bank: 35, ent: 65 },
+      ],
+      contractTitle: 'Recommended: Musharakah Contract',
+      framework: "Under this Musharakah arrangement, the bank and FreshCatch jointly finance and own the cold storage facility and packaging systems. Profits from export revenues are distributed in the agreed ratio each period, while any losses are borne proportionally. The bank's share gradually reduces over 24 months as FreshCatch demonstrates sustained export performance and regulatory compliance, transitioning toward full entrepreneur ownership.",
+    }
+  },
+
+  solarnest: {
+    prompt: `Customer D seeks a PKR 25 Million facility for "SolarNest Solutions," operating in the renewable energy sector. Funds will be utilized for expanding stock availability and executing commercial solar projects. While the solar industry shows significant growth potential, unstable import expenses may affect margins.`,
+    response: {
+      intro: "I've benchmarked SolarNest Solutions against Pakistan's NEPRA net-metering policy framework, solar panel import duty schedules, and commercial project revenue timelines. Here is the risk profile generated for 'SolarNest Solutions'.",
+      riskScore: 6.2, ringColor: '#d29922', analysisId: 'SN-215',
+      riskReason: "High dependence on imported solar panels creates sustained PKR/USD exchange rate exposure, with commercial project revenue realization subject to client payment cycles and grid connection approval timelines.",
+      riskReasonClass: 'mod-reason',
+      badges: [
+        { cls: 'low', icon: 'solar_power', label: 'Asset Risk: Low' },
+        { cls: 'mod', icon: 'currency_exchange', label: 'Import Cost Volatility: Moderate' },
+      ],
+      recommendation: `Since SolarNest Solutions holds identifiable, long-lived physical assets (solar panel inventory, installation equipment) and generates revenue from discrete commercial project contracts, a <strong>Diminishing Musharakah</strong> (Declining Partnership) contract is most suitable. The bank and SolarNest co-own the solar inventory and project assets; as commercial projects are completed and revenue flows, SolarNest progressively buys out the bank's ownership stake over 18 months.`,
+      chartTitle: 'Ownership Transfer Journey (18 Months)',
+      totalMonths: 18,
+      milestones: [
+        { month: 'Month 1',  bank: 60, ent: 40 },
+        { month: 'Month 9',  bank: 42, ent: 58 },
+        { month: 'Month 18', bank: 28, ent: 72 },
+      ],
+      contractTitle: 'Recommended: Diminishing Musharakah Contract',
+      framework: "Under this structure, the bank co-owns SolarNest's solar stock and project assets from inception. SolarNest pays a periodic rental on the bank's remaining ownership share and acquires bank-owned units as each commercial project is invoiced and settled. The bank's 60% initial stake declines to approximately 28% by Month 18, at which point SolarNest may exercise a buyout option. This model insulates both parties from import-cost shocks by tying the ownership transfer pace directly to actual project cash flows.",
+    }
+  },
+
+  mealdash: {
+    prompt: `Customer E seeks PKR 22 Million financing for 'MealDash,' an online food preparation and delivery company in Faisalabad. Funds will be used for warehouse-style kitchen setup and mobile app enhancement. Customer demand is increasing rapidly, but market competition may affect future pricing strategies.`,
+    response: {
+      intro: "I've analyzed MealDash against Faisalabad's food-tech market penetration data, cloud-kitchen unit economics, and competitive pricing benchmarks across Pakistan's online food delivery sector. Here is the risk profile generated for 'MealDash'.",
+      riskScore: 6.8, ringColor: '#d29922', analysisId: 'MD-104',
+      riskReason: "Intense competition from established food delivery platforms creates significant pricing pressure, while high fixed costs from warehouse kitchen infrastructure demand sustained customer order volume to achieve operational break-even.",
+      riskReasonClass: 'mod-reason',
+      badges: [
+        { cls: 'mod',  icon: 'store',       label: 'Asset Risk: Moderate' },
+        { cls: 'high', icon: 'groups',      label: 'Competition Risk: High' },
+      ],
+      recommendation: `Since MealDash is a growth-stage startup combining physical kitchen infrastructure with intangible app assets — and operating in a highly competitive market where profitability depends on achieving scale — a <strong>Mudarabah</strong> (Profit-Sharing) contract is most suitable. The bank provides the full PKR 22M as capital (Rab-ul-Maal), while MealDash contributes operational expertise and management (Mudarib). Profit is shared on a declining bank ratio over 18 months as MealDash establishes market position.`,
+      chartTitle: 'Profit-Sharing Journey (18 Months)',
+      totalMonths: 18,
+      milestones: [
+        { month: 'Month 1',  bank: 68, ent: 32 },
+        { month: 'Month 9',  bank: 53, ent: 47 },
+        { month: 'Month 18', bank: 40, ent: 60 },
+      ],
+      contractTitle: 'Recommended: Mudarabah Contract',
+      framework: "Under this Mudarabah structure, the bank funds the warehouse kitchen build-out and app enhancement while MealDash provides full operational management. Profits are shared at a starting ratio of 68:32 (Bank:MealDash), shifting progressively in MealDash's favour as monthly order volumes and revenue milestones are met. In the event of loss through no negligence of MealDash, the financial loss is borne solely by the bank — aligning risk appropriately with the startup's early-stage market position.",
+    }
+  },
+
+};
+
+/* ─── STATE & HELPERS ───────────────────────────────── */
+let pendingKey  = null;
+let chartCounter = 0;
+
+function prefill(key) {
+  pendingKey = key;
+  document.getElementById('welcome').remove();
+  const ta = document.getElementById('input');
+  ta.value = EXAMPLES[key].prompt;
+  autoResize(ta);
+  ta.focus();
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function resolveKey(text) {
+  const t = text.toLowerCase();
+  if (t.includes('greenlogistics') || t.includes('green logistics')) return 'greenlogistics';
+  if (t.includes('mediquick'))   return 'mediquick';
+  if (t.includes('freshcatch'))  return 'freshcatch';
+  if (t.includes('solarnest'))   return 'solarnest';
+  if (t.includes('mealdash'))    return 'mealdash';
+  return 'greenlogistics';
+}
+
+function sendMessage() {
+  const ta   = document.getElementById('input');
+  const text = ta.value.trim();
+  if (!text) return;
+
+  const w = document.getElementById('welcome');
+  if (w) w.remove();
+
+  const key = pendingKey || resolveKey(text);
+  pendingKey = null;
+
+  document.getElementById('backBtn').classList.add('visible');
+  appendUser(text);
+  ta.value = '';
+  autoResize(ta);
+
+  const typingEl = appendTyping();
+  setTimeout(() => { typingEl.remove(); appendAI(EXAMPLES[key].response); }, 2800);
+}
+
+function appendUser(text) {
+  const msgs = document.getElementById('messages');
+  const el   = document.createElement('div');
+  el.className = 'msg user';
+  el.innerHTML = `
+    <div class="avatar"><span class="material-icons">person</span></div>
+    <div class="bubble">${escHtml(text)}</div>`;
+  msgs.appendChild(el);
+  scrollBottom();
+}
+
+function appendTyping() {
+  const msgs = document.getElementById('messages');
+  const el   = document.createElement('div');
+  el.className = 'msg ai';
+  el.innerHTML = `
+    <div class="avatar"><span class="material-icons" style="font-size:16px">account_balance</span></div>
+    <div class="bubble">
+      <div class="typing"><span></span><span></span><span></span></div>
+    </div>`;
+  msgs.appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+function appendAI(r) {
+  const msgs   = document.getElementById('messages');
+  const el     = document.createElement('div');
+  el.className = 'msg ai';
+
+  const uid    = 'chart-' + (++chartCounter);
+  const ringId = 'ring-'  + chartCounter;
+  const C      = 2 * Math.PI * 35;
+
+  const badgesHtml = r.badges.map(b =>
+    `<span class="badge ${b.cls}"><span class="material-icons">${b.icon}</span>${b.label}</span>`
+  ).join('');
+
+  const milestonesHtml = r.milestones.map(m => `
+    <div class="milestone">
+      <div class="mo">${m.month}</div>
+      <div class="ratio">${m.bank}/${m.ent}</div>
+      <div class="label">Bank / Ent.</div>
+    </div>`).join('');
+
+  el.innerHTML = `
+    <div class="avatar"><span class="material-icons" style="font-size:16px">account_balance</span></div>
+    <div class="bubble">
+      <div class="ai-body">
+
+        <div class="intro-text">${r.intro}</div>
+
+        <div class="section-label"><span class="material-icons">analytics</span> Risk Score</div>
+        <div class="risk-card">
+          <div class="score-ring">
+            <svg width="80" height="80" viewBox="0 0 80 80">
+              <circle class="track" cx="40" cy="40" r="35" stroke-dasharray="${C}" stroke-dashoffset="0"/>
+              <circle class="fill" id="${ringId}" cx="40" cy="40" r="35"
+                      stroke="${r.ringColor}" stroke-dasharray="${C}" stroke-dashoffset="${C}"/>
+            </svg>
+            <div class="score-num">${r.riskScore}<small>/ 10</small></div>
+          </div>
+          <div class="risk-meta">
+            <div class="analysis-id">Analysis ID: ${r.analysisId}</div>
+            <div class="risk-badges">${badgesHtml}</div>
+            <div class="risk-reason ${r.riskReasonClass}">"${r.riskReason}"</div>
+          </div>
+        </div>
+
+        <div class="section-label"><span class="material-icons">auto_awesome</span> Contract Recommendation</div>
+        <div class="rec-text">${r.recommendation}</div>
+
+        <div class="chart-wrap">
+          <div class="chart-title">${r.chartTitle}</div>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#0ea5e9"></div>Bank Share</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#00c896"></div>Entrepreneur Share</div>
+          </div>
+          <canvas id="${uid}"></canvas>
+        </div>
+
+        <div class="milestones">${milestonesHtml}</div>
+
+        <div class="section-label"><span class="material-icons">verified_user</span> Recommended Framework</div>
+        <div class="framework">
+          <span class="material-icons">workspace_premium</span>
+          <div class="framework-body">
+            <h4>${r.contractTitle}</h4>
+            <p>${r.framework}</p>
+          </div>
+        </div>
+
+      </div>
+    </div>`;
+
+  msgs.appendChild(el);
+  scrollBottom();
+
+  requestAnimationFrame(() => {
+    const ring = document.getElementById(ringId);
+    if (ring) ring.style.strokeDashoffset = C * (1 - r.riskScore / 10);
+    buildChart(uid, r);
+  });
+}
+
+function buildChart(canvasId, r) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx) return;
+
+  const n      = r.totalMonths;
+  const labels = Array.from({ length: n + 1 }, (_, i) => i === 0 ? 'Start' : `M${i}`);
+
+  // Build anchor points including a virtual start from first milestone bank value
+  const anchors = [
+    { x: 0, y: r.milestones[0].bank },
+    ...r.milestones.map(m => ({ x: parseInt(m.month.replace(/\D/g, '')), y: m.bank }))
+  ];
+
+  const bankData = labels.map((_, i) => {
+    for (let k = 1; k < anchors.length; k++) {
+      if (i <= anchors[k].x) {
+        const t = (i - anchors[k-1].x) / (anchors[k].x - anchors[k-1].x);
+        return +(anchors[k-1].y + t * (anchors[k].y - anchors[k-1].y)).toFixed(1);
+      }
+    }
+    return anchors[anchors.length - 1].y;
+  });
+  const entData = bankData.map(v => +(100 - v).toFixed(1));
+
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Bank Share',         data: bankData, backgroundColor: 'rgba(14,165,233,0.85)', borderRadius: 3, stack: 's' },
+        { label: 'Entrepreneur Share', data: entData,  backgroundColor: 'rgba(0,200,150,0.85)',  borderRadius: 3, stack: 's' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      animation: { duration: 1200, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw}%` } }
+      },
+      scales: {
+        x: { stacked: true, grid: { color: '#30363d' }, ticks: { color: '#8b949e', font: { size: 10 }, maxTicksLimit: 8 } },
+        y: { stacked: true, min: 0, max: 100, grid: { color: '#30363d' }, ticks: { color: '#8b949e', font: { size: 10 }, callback: v => v + '%' } }
+      }
+    }
+  });
+}
+
+function goBack() {
+  // Destroy all Chart.js instances to free canvas memory
+  Chart.instances && Object.values(Chart.instances).forEach(c => c.destroy());
+
+  const msgs = document.getElementById('messages');
+  msgs.innerHTML = '';
+
+  const welcome = document.createElement('div');
+  welcome.className = 'welcome';
+  welcome.id = 'welcome';
+  welcome.innerHTML = `
+    <div class="welcome-icon"><span class="material-icons">insights</span></div>
+    <h2>Islamic Finance Risk Analyzer</h2>
+    <p>Submit your business financing request and receive a Shariah-compliant risk assessment with a recommended contract structure.</p>
+    <div class="chips-grid">
+      <div class="welcome-chip" onclick="prefill('greenlogistics')">
+        <div class="chip-label"><span class="material-icons">local_shipping</span> Example A</div>
+        <div class="chip-name">Green Logistics PK</div>
+        <div class="chip-preview">PKR 15M · Fleet expansion · Cold-chain startup in Karachi</div>
+      </div>
+      <div class="welcome-chip" onclick="prefill('mediquick')">
+        <div class="chip-label"><span class="material-icons">local_pharmacy</span> Example B</div>
+        <div class="chip-name">MediQuick Pharmacy</div>
+        <div class="chip-preview">PKR 7M · App upgrades · Digital pharmacy in Rawalpindi</div>
+      </div>
+      <div class="welcome-chip" onclick="prefill('freshcatch')">
+        <div class="chip-label"><span class="material-icons">set_meal</span> Example C</div>
+        <div class="chip-name">FreshCatch Fisheries</div>
+        <div class="chip-preview">PKR 22M · Cold storage &amp; export systems · Seafood export in Gwadar</div>
+      </div>
+      <div class="welcome-chip" onclick="prefill('solarnest')">
+        <div class="chip-label"><span class="material-icons">solar_power</span> Example D</div>
+        <div class="chip-name">SolarNest Solutions</div>
+        <div class="chip-preview">PKR 25M · Solar stock &amp; commercial projects · Renewable energy sector</div>
+      </div>
+      <div class="welcome-chip chip-solo" onclick="prefill('mealdash')">
+        <div class="chip-label"><span class="material-icons">restaurant</span> Example E</div>
+        <div class="chip-name">MealDash</div>
+        <div class="chip-preview">PKR 22M · Cloud kitchen &amp; app · Food delivery platform in Faisalabad</div>
+      </div>
+    </div>`;
+  msgs.appendChild(welcome);
+
+  document.getElementById('backBtn').classList.remove('visible');
+  const ta = document.getElementById('input');
+  ta.value = '';
+  autoResize(ta);
+  pendingKey = null;
+  chartCounter = 0;
+}
+
+function scrollBottom() {
+  const msgs = document.getElementById('messages');
+  setTimeout(() => msgs.scrollTop = msgs.scrollHeight, 60);
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+</script>
+</body>
+</html>
